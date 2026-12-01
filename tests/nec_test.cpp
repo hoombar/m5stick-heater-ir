@@ -4,10 +4,6 @@
 #include <cstdio>
 
 int main() {
-    assert(heater::selectionAfterSend(0) == 1);
-    for (size_t i = 1; i < heater::commandCount; ++i) {
-        assert(heater::selectionAfterSend(i) == i);
-    }
     assert(!heater::idleExpired(30999, 1000));
     assert(heater::idleExpired(31000, 1000));
     // Unsigned elapsed time remains correct across millis() wraparound.
@@ -37,5 +33,5 @@ int main() {
             assert(pulses[33].mark == 560 && pulses[33].space == 560);
         }
     }
-    std::puts("PASS: selection/idle logic, four captured codes and 65,536 NEC encoding cases");
+    std::puts("PASS: idle logic, four captured codes and 65,536 NEC encoding cases");
 }

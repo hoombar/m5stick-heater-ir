@@ -11,7 +11,7 @@ constexpr gpio_num_t IR_PIN = GPIO_NUM_46;
 constexpr uint8_t NEC_ADDRESS = 0x00;
 constexpr uint32_t MIN_SEND_INTERVAL_MS = 500;
 constexpr uint8_t SCREEN_BRIGHTNESS = 100;
-constexpr uint32_t ANIMATION_MS = 600;
+constexpr uint32_t ANIMATION_MS = 1200;
 
 Preferences preferences;
 uint8_t rotation = 3;
@@ -40,6 +40,7 @@ bool animationActive = false;
 size_t animationCommand = 0;
 uint32_t animationStarted = 0;
 uint32_t animationFrame = 0;
+M5Canvas animationCanvas(&M5.Display);
 
 void readBattery() {
     batteryLevel = M5.Power.getBatteryLevel();
@@ -154,7 +155,7 @@ void powerDown() {
 
 // Non-blocking feedback: an arrow launches towards the display's top edge,
 // bursts into sparks, and the sparks fall back before restoring the UI.
-// Drawing stays inside the command card in portrait and landscape alike.
+// A full-screen canvas avoids flashing the cleared display between frames.
 void updateAnimation() {
     if (!animationActive || screenOff) return;
     const uint32_t now = millis();
@@ -166,39 +167,46 @@ void updateAnimation() {
     }
     if (uint32_t(now - animationFrame) < 25) return;
     animationFrame = now;
-    auto& d = M5.Display;
-    const bool portrait = d.width() < d.height();
-    const int x = 6;
-    const int y = portrait ? 98 : 50;
-    const int width = d.width() - 12;
-    const int height = portrait ? 66 : 55;
-    const int center = d.width() / 2;
+    const int width = M5.Display.width();
+    const int height = M5.Display.height();
+    if (animationCanvas.width() != width || animationCanvas.height() != height) {
+        animationCanvas.deleteSprite();
+        animationCanvas.setColorDepth(16);
+        if (!animationCanvas.createSprite(width, height)) {
+            animationActive = false;
+            drawScreen();
+            return; // Feedback allocation failure must not affect IR control.
+        }
+    }
+    auto& d = animationCanvas;
+    const int center = width / 2;
     const uint16_t color = ACCENTS[animationCommand];
-    d.fillRoundRect(x, y, width, height, 8, SURFACE);
-    if (elapsed < 220) {
-        const float t = elapsed / 220.0f;
-        const int tip = y + 7 + int((height - 34) * (1.0f - t) * (1.0f - t));
-        d.fillTriangle(center, tip, center - 9, tip + 10, center + 9, tip + 10, color);
-        d.fillRect(center - 3, tip + 10, 6, 11, color);
+    d.fillScreen(BACKGROUND);
+    if (elapsed < 420) {
+        const float t = elapsed / 420.0f;
+        const int tip = int(height * 0.60f - (height * 0.60f + 40) * t * t);
+        d.fillTriangle(center, tip, center - 18, tip + 20, center + 18, tip + 20, color);
+        d.fillRect(center - 6, tip + 20, 12, 22, color);
     } else {
-        const float t = (elapsed - 220) / 380.0f;
-        for (int i = 0; i < 12; ++i) {
-            const float angle = i * 6.2831853f / 12;
-            const int px = center + int(cosf(angle) * t * (width * 0.35f));
-            const int py = y + 13 + int(sinf(angle) * t * 12 + t * t * (height - 32));
-            const int radius = t < 0.65f ? 2 : 1;
-            if (px > x + 5 && px < x + width - 5 && py > y + 4 && py < y + height - 15) {
+        const float t = (elapsed - 420) / 780.0f;
+        for (int i = 0; i < 18; ++i) {
+            const float angle = i * 6.2831853f / 18;
+            const int px = center + int(cosf(angle) * t * (width * 0.45f));
+            const int py = 24 + int(sinf(angle) * t * 32 + t * t * (height - 60));
+            const int radius = t < 0.65f ? 3 : 2;
+            if (px > 4 && px < width - 4 && py > 4 && py < height - 30) {
                 d.fillCircle(px, py, radius, i % 3 == 0 ? TFT_WHITE : color);
             }
         }
     }
     d.setTextFont(1);
-    d.setTextSize(1);
+    d.setTextSize(2);
     d.setTextDatum(middle_center);
-    d.setTextColor(color, SURFACE);
+    d.setTextColor(color, BACKGROUND);
     char caption[24];
     snprintf(caption, sizeof(caption), "SENT %s", heater::commands[animationCommand].label);
-    d.drawString(caption, center, y + height - 8);
+    d.drawString(caption, center, height - 15);
+    d.pushSprite(0, 0);
 }
 
 void wakeScreen() {
@@ -266,9 +274,7 @@ void sendSelected() {
                   (unsigned long)lastSendTime, NEC_ADDRESS, heater::commands[selected].code,
                   (unsigned long)heater::rawNEC(NEC_ADDRESS, heater::commands[selected].code),
                   heater::commands[selected].label);
-    animationCommand = selected; // Capture the actual command before advancing.
-    selected = heater::selectionAfterSend(selected);
-    drawScreen();
+    animationCommand = selected; // Sending never changes the selected command.
     animationActive = true;
     animationStarted = lastSendTime;
     animationFrame = lastSendTime - 25;
@@ -280,7 +286,7 @@ void printHelp() {
     Serial.println("p=send Power, 1=send 850W, 2=send 1650W, 3=send 2500W");
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
     Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 30 seconds idle.");
-    Serial.println("After Power, 850W is selected for your next press (not sent automatically).");
+    Serial.println("Sending keeps the current command selected; B selects the next command.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }
 

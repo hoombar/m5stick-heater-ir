@@ -53,11 +53,9 @@ Nothing should be connected to the external power/bus pins for this USB test.
 
 - **B (side programmable button):** select next button, without transmitting.
 - **A (front button):** send the selected command once, on a short click/release.
-- After sending **Power**, selection advances to **850W**, without transmitting
-  it. Wait for the short send animation, then tap A again to request low heat.
-  This also happens when Power toggles the heater off: there is no heater-state
-  feedback, so selecting 850W does not imply that the heater is on.
-- A 600ms arrow launch and falling-spark animation acknowledges each successful
+- Sending **keeps the current command selected**, including Power. Use B to
+  choose a heat setting after switching the heater on.
+- A 1.2-second full-screen arrow launch and falling-spark animation acknowledges each successful
   transmission, in the sent command's colour. It does not confirm reception.
   Animation is non-blocking; B can interrupt it to select another command.
 - **Hold A for 0.8 seconds:** blank the screen without transmitting.
@@ -89,7 +87,7 @@ Nothing should be connected to the external power/bus pins for this USB test.
 
 Point the IR end towards the heater from a short distance, safely outside its
 hot zone. Start with Power, observe the response and wait for the animation,
-then tap A again to send the automatically selected 850W command.
+then use B to select 850W and tap A to send it.
 Try the higher settings individually only if appropriate; test Power again to
 check whether it toggles off. Do not assume Power is a dedicated off command.
 Keep the mains switch accessible, test attended, and maintain the manufacturer's
@@ -146,9 +144,9 @@ These validate the encoded data/timings, not the physical transmitter or heater.
 - `HeaterIR/HeaterIR.ino`: buttons, responsive display, battery, preferences and
   ESP32 RMT transmission.
 - `HeaterIR/nec.h`: commands and platform-independent NEC encoding.
-- `HeaterIR/ui_logic.h`: post-send selection and wrap-safe idle timing rules.
+- `HeaterIR/ui_logic.h`: wrap-safe idle timing rules.
 - `tests/nec_test.cpp`: checks the four captured raw words and all 65,536
-  combinations of standard NEC address/command bytes, plus selection and
+  combinations of standard NEC address/command bytes, plus
   idle-timeout boundary/wraparound checks.
 - 1µs RMT resolution; 9000/4500µs header, 560µs marks, 560/1690µs spaces,
   LSB-first data and a final 560µs mark. Carrier duty cycle is 33%.
@@ -163,9 +161,9 @@ still require physical validation on the StickS3:
 
 1. On battery, wait 30 seconds without input. Verify shutdown and restart using
    the separate power button; there should be no IR sent on restart.
-2. Send Power. Verify the Power-coloured animation and 850W selection afterwards.
-   Press A again after the animation; it should send only the 850W command.
-3. Repeat sending in portrait and landscape; verify the feedback fits the card.
+2. Send Power. Verify the full-screen Power-coloured animation and that Power
+   stays selected afterwards. Select 850W with B and send separately with A.
+3. Repeat sending in portrait and landscape; verify full-screen feedback fits.
 4. Press B during animation; selection should respond without sending another code.
 5. Hold A to blank the screen, wake with A/B before 30 seconds (no transmission),
    then separately allow the blanked device to reach full idle shutdown.
