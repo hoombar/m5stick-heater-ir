@@ -1,0 +1,144 @@
+# StickS3 heater remote
+
+Manual four-button remote for **M5Stack StickS3 (K150)**. Uses a friend's
+repeatable captures, now **confirmed working on the user's heater**.
+No scanning, automatic transmission, Wi-Fi or transmission on boot.
+Restarting forgets selection and last transmission, but remembers orientation.
+
+Repository: https://github.com/hoombar/m5stick-heater-ir
+
+## Background
+
+Built to replace a corroded four-button patio-heater remote labelled Power,
+850W, 1650W and 2500W. The heater was believed to be Futura-branded, but its
+exact model is unconfirmed: the initially consulted Futura support page describes
+a different 2000W version. These codes are verified on this particular heater,
+not every Futura or visually similar heater.
+
+The original plan was a code-search tool. Before that was implemented, a friend
+supplied NEC captures from a matching-looking remote. Those worked, eliminating
+the need for brute force. The final firmware is a manual remote, not a scanner.
+No mains wiring or heater electronics were modified.
+
+## First-time Arduino IDE setup
+
+1. Install [Arduino IDE](https://www.arduino.cc/en/software/).
+2. Follow [M5Stack's board-manager guide](https://docs.m5stack.com/en/arduino/arduino_board)
+   to install its ESP32 board package, then select **M5StickS3**.
+3. Install **M5Unified** and **M5GFX** through Library Manager, including dependencies.
+4. Use a USB-C **data** cable. For download mode, hold the device's side power
+   button about two seconds until its green LED blinks, then release.
+5. Select **Tools → Port**. On macOS the port usually resembles
+   `/dev/cu.usbmodem…`. Unplug/reconnect to identify which entry belongs to it.
+6. Optionally upload the **ScrollGraph** example first, as described in the
+   [official StickS3 upload guide](https://docs.m5stack.com/en/arduino/m5sticks3/program).
+   This verifies the board selection, cable and upload process independently of IR.
+
+## Upload
+
+1. Open `HeaterIR/HeaterIR.ino` in Arduino IDE.
+2. Select **M5StickS3** and the USB port that worked with ScrollGraph.
+3. Use the M5Stack ESP32 board package **3.x** (developed with **3.3.10**).
+   Install **M5Unified** and **M5GFX**, with dependencies.
+4. Click Upload. If necessary, connect USB and hold the power button for about
+   two seconds until the green LED blinks to enter download mode.
+5. After “Hard resetting via RTS pin…”, single-press power/reset if the program
+   does not start. It should display **HEATER REMOTE**.
+
+Uses the ESP32 RMT peripheral directly, so **no IRremote library is needed**.
+GPIO46 drives the built-in transmitter; `M5.Power.setExtOutput(true)` powers it.
+Nothing should be connected to the external power/bus pins for this USB test.
+
+## Controls
+
+- **B (side programmable button):** select next button, without transmitting.
+- **A (front button):** send the selected command once, on a short click/release.
+- **Hold A for 0.8 seconds:** blank the screen without transmitting.
+- **Hold B for 0.8 seconds:** rotate 90 degrees through all four orientations.
+  Portrait uses a two-by-two command grid; landscape uses a row. Remembers
+  your choice across resets. Neither long press also triggers a short click.
+- Battery percentage/icon: green above 50%, amber at 21–50%, red at 20% or
+  below; blue `+` indicates charging. `--%` means unavailable. This is the
+  device's estimate, not a precision fuel gauge. Refreshes every 10 seconds
+  while awake and immediately on wake, without waking an idle screen.
+- **30 seconds idle:** screen backlight turns off automatically. First press of
+  A or B only wakes it; release, then press again to use the remote.
+- Holding a button does not repeatedly transmit. Both buttons together are ignored.
+- The separate power/reset button is not A or B: single-click resets the device,
+  which explains the screen reappearing. M5Stack documents double-click for full
+  power-off; unplug USB when testing battery shutdown behaviour.
+- Display blanking is not deep sleep: the controller remains running. It does
+  not change heater power or turn off the heater.
+- `Last sent:` shows the last command successfully handed to the transmitter, **not**
+  confirmation that the heater received or acted on it.
+
+Point the IR end towards the heater from a short distance, safely outside its
+hot zone. Start with Power, observe the response, then select and send 850W.
+Try the higher settings individually only if appropriate; test Power again to
+check whether it toggles off. Do not assume Power is a dedicated off command.
+Keep the mains switch accessible, test attended, and maintain the manufacturer's
+clearances. If a code fails, avoid rapid repeated presses: range, protocol,
+timing and the heater state can all affect the result.
+
+## USB logging / optional commands
+
+Open Serial Monitor at **115200 baud**. Every transmission prints protocol,
+address, command, LSB-first raw word and label. Copy the output to keep a record;
+the firmware does not save logs across resets.
+
+- `p`: send Power
+- `1`, `2`, `3`: send 850W, 1650W, 2500W respectively
+- `n`: select next without sending
+- `s`: send selected
+- `?`: help
+
+Each character is an action; do not paste batches of commands. Allow at least
+500ms between transmissions (faster sends are ignored).
+
+## Working codes
+
+Standard NEC, 38kHz, address `0x00`, one full frame, zero repeats:
+
+| Button | Command | LSB-first raw word |
+|---|---|---|
+| Power | `0x45` | `0xBA45FF00` |
+| 850W | `0x15` | `0xEA15FF00` |
+| 1650W | `0x18` | `0xE718FF00` |
+| 2500W | `0x52` | `0xAD52FF00` |
+
+Source: friend supplied captures, reportedly captured twice per button using
+a Zigbee IR blaster. The user subsequently confirmed the remote works.
+ESPHome's `address: 0xFF00` includes the inverse address byte; it represents
+the same standard NEC address as Arduino-IRremote's `0x00`.
+
+Hardware reference: https://docs.m5stack.com/en/core/StickS3
+
+RMT reference: https://docs.m5stack.com/en/arduino/m5sticks3/ir_nec
+
+## Host encoding tests
+
+```sh
+mkdir -p build
+c++ -std=c++11 -Wall -Wextra -Werror tests/nec_test.cpp -o build/nec_test
+./build/nec_test
+```
+
+These validate the encoded data/timings, not the physical transmitter or heater.
+
+## Implementation notes
+
+- `HeaterIR/HeaterIR.ino`: buttons, responsive display, battery, preferences and
+  ESP32 RMT transmission.
+- `HeaterIR/nec.h`: commands and platform-independent NEC encoding.
+- `tests/nec_test.cpp`: checks the four captured raw words and all 65,536
+  combinations of standard NEC address/command bytes.
+- 1µs RMT resolution; 9000/4500µs header, 560µs marks, 560/1690µs spaces,
+  LSB-first data and a final 560µs mark. Carrier duty cycle is 33%.
+- The RMT buffer remains alive until transmission completes. No repeat frames
+  are sent, and button holds do not repeatedly toggle heater power.
+- Screen rotation is the only setting saved to ESP32 Preferences/NVS.
+
+Developed collaboratively using **OpenChamber / OpenCode** with OpenAI's
+**GPT-6.1 Sol** (`openai/gpt-6.1-sol`), with hardware flashing and real-heater
+validation performed by the owner. The decisive IR captures came from a friend,
+not AI inference or an exhaustive code search.
