@@ -58,11 +58,15 @@ Nothing should be connected to the external power/bus pins for this USB test.
 - A 1.2-second full-screen arrow launch and falling-spark animation acknowledges each successful
   transmission, in the sent command's colour. It does not confirm reception.
   Animation is non-blocking; B can interrupt it to select another command.
-- A quiet **synthesized swoosh** plays through the built-in speaker for the same
+- A **synthesized swoosh** plays through the built-in speaker for the same
   1.2 seconds as the animation. No audio asset/download is required. Interrupting
   feedback with B, holding A to blank, or powering down stops the sound too.
   Audio failure does not prevent IR control. Adjust `SOUND_VOLUME` (0–255;
-  default 48) in the sketch if needed; keep it low when using battery power.
+  default 150) in the sketch if needed; avoid excessive volume when using battery power.
+  The speaker/amplifier is enabled only for feedback and disabled afterwards
+  with `M5.Speaker.end()`, rather than leaving the amplifier on with no samples.
+  This is intended to reduce idle hum and power use; some early StickS3 units
+  have documented background noise that may persist independently of playback.
 - **Hold A for 0.8 seconds:** blank the screen without transmitting.
 - **Hold B for 0.8 seconds:** rotate 90 degrees through all four orientations.
   Portrait uses a two-by-two command grid; landscape uses a row. Remembers

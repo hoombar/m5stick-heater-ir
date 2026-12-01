@@ -13,7 +13,7 @@ constexpr uint8_t NEC_ADDRESS = 0x00;
 constexpr uint32_t MIN_SEND_INTERVAL_MS = 500;
 constexpr uint8_t SCREEN_BRIGHTNESS = 100;
 constexpr uint32_t ANIMATION_MS = heater::feedbackDurationMs;
-constexpr uint8_t SOUND_VOLUME = 48; // Quiet default on the 0-255 scale.
+constexpr uint8_t SOUND_VOLUME = 150; // User-preferred volume on the 0-255 scale.
 
 Preferences preferences;
 uint8_t rotation = 3;
@@ -48,7 +48,11 @@ bool speakerReady = false;
 
 void stopFeedback() {
     animationActive = false;
-    if (speakerReady) M5.Speaker.stop();
+    if (speakerReady) {
+        // stop() only stops samples; end() also disables the amplifier.
+        M5.Speaker.end();
+        speakerReady = false;
+    }
 }
 
 void readBattery() {
@@ -153,7 +157,6 @@ void sleepScreen() {
 
 void powerDown() {
     stopFeedback();
-    if (speakerReady) M5.Speaker.end();
     Serial.println("5 seconds idle: powering down. Use the power button to restart.");
     M5.Display.setBrightness(0);
     M5.Power.setExtOutput(false); // Stop powering the IR rail as well.
@@ -287,9 +290,13 @@ void sendSelected() {
                   heater::commands[selected].label);
     animationCommand = selected; // Sending never changes the selected command.
     animationActive = true;
-    if (speakerReady && !M5.Speaker.playRaw(sendSound, heater::soundSampleCount,
-                                          heater::soundSampleRate, false, 1, 0, true)) {
+    speakerReady = M5.Speaker.begin();
+    M5.Speaker.setVolume(SOUND_VOLUME);
+    if (!speakerReady || !M5.Speaker.playRaw(sendSound, heater::soundSampleCount,
+                                            heater::soundSampleRate, false, 1, 0, true)) {
         Serial.println("Audio unavailable for this send; IR transmission completed.");
+        M5.Speaker.end();
+        speakerReady = false;
     }
     animationStarted = millis();
     animationFrame = animationStarted - 25;
@@ -302,7 +309,7 @@ void printHelp() {
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
     Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 5 seconds idle.");
     Serial.println("Sending keeps the current command selected; B selects the next command.");
-    Serial.println("Send feedback: quiet 1.2-second synthesized swoosh with animation.");
+    Serial.println("Send feedback: 1.2-second swoosh, volume 150/255; amplifier off when idle.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }
 
@@ -313,9 +320,8 @@ void setup() {
     M5.begin(config);
     Serial.begin(115200);
     heater::makeSendSound(sendSound);
-    speakerReady = M5.Speaker.begin();
+    M5.Speaker.end(); // Keep the amplifier off until a command is sent.
     M5.Speaker.setVolume(SOUND_VOLUME);
-    if (!speakerReady) Serial.println("Speaker unavailable; continuing silently.");
     preferences.begin("heater-ir", false);
     rotation = preferences.getUChar("rotation", 3);
     if (rotation > 3) rotation = 3;
