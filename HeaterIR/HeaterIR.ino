@@ -1,15 +1,17 @@
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <math.h>
 #include <driver/rmt_tx.h>
 #include <driver/rmt_encoder.h>
 #include "nec.h"
+#include "ui_logic.h"
 
 // M5Stack StickS3 (K150), NOT StickC/Plus or AtomS3.
 constexpr gpio_num_t IR_PIN = GPIO_NUM_46;
 constexpr uint8_t NEC_ADDRESS = 0x00;
 constexpr uint32_t MIN_SEND_INTERVAL_MS = 500;
-constexpr uint32_t SCREEN_TIMEOUT_MS = 30000;
 constexpr uint8_t SCREEN_BRIGHTNESS = 100;
+constexpr uint32_t ANIMATION_MS = 600;
 
 Preferences preferences;
 uint8_t rotation = 3;
@@ -34,6 +36,10 @@ int lastSent = -1;
 uint32_t lastSendTime = 0;
 bool ready = false;
 bool suppressClicks = false;
+bool animationActive = false;
+size_t animationCommand = 0;
+uint32_t animationStarted = 0;
+uint32_t animationFrame = 0;
 
 void readBattery() {
     batteryLevel = M5.Power.getBatteryLevel();
@@ -129,9 +135,70 @@ void drawScreen() {
 }
 
 void sleepScreen() {
+    animationActive = false;
     screenOff = true;
     M5.Display.setBrightness(0);
     Serial.println("Display blanked; press A or B to wake without transmitting.");
+}
+
+void powerDown() {
+    animationActive = false;
+    Serial.println("30 seconds idle: powering down. Use the power button to restart.");
+    M5.Display.setBrightness(0);
+    M5.Power.setExtOutput(false); // Stop powering the IR rail as well.
+    M5.Power.powerOff(); // StickS3 M5PM1 shutdown, not merely backlight blanking.
+    // If a board/USB combination returns instead of cutting power, never resume
+    // the remote or accidentally transmit. Reset/power-cycle to restart.
+    while (true) delay(1000);
+}
+
+// Non-blocking feedback: an arrow launches towards the display's top edge,
+// bursts into sparks, and the sparks fall back before restoring the UI.
+// Drawing stays inside the command card in portrait and landscape alike.
+void updateAnimation() {
+    if (!animationActive || screenOff) return;
+    const uint32_t now = millis();
+    const uint32_t elapsed = uint32_t(now - animationStarted);
+    if (elapsed >= ANIMATION_MS) {
+        animationActive = false;
+        drawScreen();
+        return;
+    }
+    if (uint32_t(now - animationFrame) < 25) return;
+    animationFrame = now;
+    auto& d = M5.Display;
+    const bool portrait = d.width() < d.height();
+    const int x = 6;
+    const int y = portrait ? 98 : 50;
+    const int width = d.width() - 12;
+    const int height = portrait ? 66 : 55;
+    const int center = d.width() / 2;
+    const uint16_t color = ACCENTS[animationCommand];
+    d.fillRoundRect(x, y, width, height, 8, SURFACE);
+    if (elapsed < 220) {
+        const float t = elapsed / 220.0f;
+        const int tip = y + 7 + int((height - 34) * (1.0f - t) * (1.0f - t));
+        d.fillTriangle(center, tip, center - 9, tip + 10, center + 9, tip + 10, color);
+        d.fillRect(center - 3, tip + 10, 6, 11, color);
+    } else {
+        const float t = (elapsed - 220) / 380.0f;
+        for (int i = 0; i < 12; ++i) {
+            const float angle = i * 6.2831853f / 12;
+            const int px = center + int(cosf(angle) * t * (width * 0.35f));
+            const int py = y + 13 + int(sinf(angle) * t * 12 + t * t * (height - 32));
+            const int radius = t < 0.65f ? 2 : 1;
+            if (px > x + 5 && px < x + width - 5 && py > y + 4 && py < y + height - 15) {
+                d.fillCircle(px, py, radius, i % 3 == 0 ? TFT_WHITE : color);
+            }
+        }
+    }
+    d.setTextFont(1);
+    d.setTextSize(1);
+    d.setTextDatum(middle_center);
+    d.setTextColor(color, SURFACE);
+    char caption[24];
+    snprintf(caption, sizeof(caption), "SENT %s", heater::commands[animationCommand].label);
+    d.drawString(caption, center, y + height - 8);
 }
 
 void wakeScreen() {
@@ -194,18 +261,26 @@ void sendSelected() {
 
     lastSent = int(selected);
     lastSendTime = millis();
+    lastActivity = lastSendTime;
     Serial.printf("TX ms=%lu protocol=NEC address=0x%02X command=0x%02X rawLSB=0x%08lX label=%s\n",
                   (unsigned long)lastSendTime, NEC_ADDRESS, heater::commands[selected].code,
                   (unsigned long)heater::rawNEC(NEC_ADDRESS, heater::commands[selected].code),
                   heater::commands[selected].label);
+    animationCommand = selected; // Capture the actual command before advancing.
+    selected = heater::selectionAfterSend(selected);
     drawScreen();
+    animationActive = true;
+    animationStarted = lastSendTime;
+    animationFrame = lastSendTime - 25;
+    updateAnimation();
 }
 
 void printHelp() {
     Serial.println("Heater remote: NEC, address 0x00, GPIO46, 38kHz.");
     Serial.println("p=send Power, 1=send 850W, 2=send 1650W, 3=send 2500W");
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
-    Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Idle blanking: 30 seconds.");
+    Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 30 seconds idle.");
+    Serial.println("After Power, 850W is selected for your next press (not sent automatically).");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }
 
@@ -251,12 +326,14 @@ void loop() {
             sleepScreen();
             suppressClicks = true;
         } else if (M5.BtnB.wasHold()) {
+            animationActive = false;
             rotation = (rotation + 1) % 4;
             M5.Display.setRotation(rotation);
             preferences.putUChar("rotation", rotation);
             drawScreen();
             suppressClicks = true;
         } else if (M5.BtnB.wasClicked()) {
+            animationActive = false;
             selected = (selected + 1) % heater::commandCount;
             drawScreen();
         } else if (M5.BtnA.wasClicked()) {
@@ -281,21 +358,22 @@ void loop() {
             case '2': selected = 2; send = true; break;
             case '3': selected = 3; send = true; break;
             case 's': send = true; break;
-            case 'n': selected = (selected + 1) % heater::commandCount; drawScreen(); break;
+            case 'n': animationActive = false; selected = (selected + 1) % heater::commandCount; drawScreen(); break;
             case '?': printHelp(); break;
             default: break; // Ignore line endings and unknown characters.
         }
         if (send) sendSelected();
     }
-    if (!screenOff && !M5.BtnA.isPressed() && !M5.BtnB.isPressed() &&
-        uint32_t(millis() - lastActivity) >= SCREEN_TIMEOUT_MS) {
-        sleepScreen();
+    updateAnimation();
+    if (!animationActive && !M5.BtnA.isPressed() && !M5.BtnB.isPressed() &&
+        heater::idleExpired(millis(), lastActivity)) {
+        powerDown();
     }
     if (!screenOff && uint32_t(millis() - lastBatteryRead) >= 10000) {
         const int previousLevel = batteryLevel;
         const bool previousCharging = batteryCharging;
         readBattery();
-        if (batteryLevel != previousLevel || batteryCharging != previousCharging) drawScreen();
+        if (!animationActive && (batteryLevel != previousLevel || batteryCharging != previousCharging)) drawScreen();
     }
     delay(5);
 }

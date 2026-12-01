@@ -1,8 +1,18 @@
 #include "../HeaterIR/nec.h"
+#include "../HeaterIR/ui_logic.h"
 #include <cassert>
 #include <cstdio>
 
 int main() {
+    assert(heater::selectionAfterSend(0) == 1);
+    for (size_t i = 1; i < heater::commandCount; ++i) {
+        assert(heater::selectionAfterSend(i) == i);
+    }
+    assert(!heater::idleExpired(30999, 1000));
+    assert(heater::idleExpired(31000, 1000));
+    // Unsigned elapsed time remains correct across millis() wraparound.
+    assert(!heater::idleExpired(0x0000742Fu, 0xFFFFFF00u));
+    assert(heater::idleExpired(0x00007430u, 0xFFFFFF00u));
     const uint32_t expected[] = {0xBA45FF00, 0xEA15FF00, 0xE718FF00, 0xAD52FF00};
     for (size_t i = 0; i < heater::commandCount; ++i) {
         assert(heater::rawNEC(0, heater::commands[i].code) == expected[i]);
@@ -27,5 +37,5 @@ int main() {
             assert(pulses[33].mark == 560 && pulses[33].space == 560);
         }
     }
-    std::puts("PASS: four captured codes and 65,536 NEC encoding cases");
+    std::puts("PASS: selection/idle logic, four captured codes and 65,536 NEC encoding cases");
 }

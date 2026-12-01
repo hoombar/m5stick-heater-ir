@@ -53,6 +53,13 @@ Nothing should be connected to the external power/bus pins for this USB test.
 
 - **B (side programmable button):** select next button, without transmitting.
 - **A (front button):** send the selected command once, on a short click/release.
+- After sending **Power**, selection advances to **850W**, without transmitting
+  it. Wait for the short send animation, then tap A again to request low heat.
+  This also happens when Power toggles the heater off: there is no heater-state
+  feedback, so selecting 850W does not imply that the heater is on.
+- A 600ms arrow launch and falling-spark animation acknowledges each successful
+  transmission, in the sent command's colour. It does not confirm reception.
+  Animation is non-blocking; B can interrupt it to select another command.
 - **Hold A for 0.8 seconds:** blank the screen without transmitting.
 - **Hold B for 0.8 seconds:** rotate 90 degrees through all four orientations.
   Portrait uses a two-by-two command grid; landscape uses a row. Remembers
@@ -61,19 +68,28 @@ Nothing should be connected to the external power/bus pins for this USB test.
   below; blue `+` indicates charging. `--%` means unavailable. This is the
   device's estimate, not a precision fuel gauge. Refreshes every 10 seconds
   while awake and immediately on wake, without waking an idle screen.
-- **30 seconds idle:** screen backlight turns off automatically. First press of
-  A or B only wakes it; release, then press again to use the remote.
+- **30 seconds idle:** power down the remote using the StickS3's M5PM1 power
+  management through `M5.Power.powerOff()`, with the IR supply also disabled.
+  Restart using the **separate power button**, not A/B. Starts on Power and
+  remembers screen orientation. This replaces automatic backlight-only blanking.
+- If you manually blank the screen with hold-A, A/B still wake it without
+  transmitting until the 30-second idle shutdown occurs. Release, then press
+  again to use the remote.
 - Holding a button does not repeatedly transmit. Both buttons together are ignored.
 - The separate power/reset button is not A or B: single-click resets the device,
   which explains the screen reappearing. M5Stack documents double-click for full
   power-off; unplug USB when testing battery shutdown behaviour.
-- Display blanking is not deep sleep: the controller remains running. It does
-  not change heater power or turn off the heater.
+- Manual display blanking is not deep sleep: the controller remains running
+  until idle shutdown. Neither blanking nor remote shutdown turns off the heater.
+- Test automatic shutdown **with USB unplugged**; USB-connected power behaviour
+  can differ. If the power API returns without cutting power, the firmware stays
+  inactive with the display and IR supply off; reset/power-cycle to restart.
 - `Last sent:` shows the last command successfully handed to the transmitter, **not**
   confirmation that the heater received or acted on it.
 
 Point the IR end towards the heater from a short distance, safely outside its
-hot zone. Start with Power, observe the response, then select and send 850W.
+hot zone. Start with Power, observe the response and wait for the animation,
+then tap A again to send the automatically selected 850W command.
 Try the higher settings individually only if appropriate; test Power again to
 check whether it toggles off. Do not assume Power is a dedicated off command.
 Keep the mains switch accessible, test attended, and maintain the manufacturer's
@@ -130,13 +146,29 @@ These validate the encoded data/timings, not the physical transmitter or heater.
 - `HeaterIR/HeaterIR.ino`: buttons, responsive display, battery, preferences and
   ESP32 RMT transmission.
 - `HeaterIR/nec.h`: commands and platform-independent NEC encoding.
+- `HeaterIR/ui_logic.h`: post-send selection and wrap-safe idle timing rules.
 - `tests/nec_test.cpp`: checks the four captured raw words and all 65,536
-  combinations of standard NEC address/command bytes.
+  combinations of standard NEC address/command bytes, plus selection and
+  idle-timeout boundary/wraparound checks.
 - 1µs RMT resolution; 9000/4500µs header, 560µs marks, 560/1690µs spaces,
   LSB-first data and a final 560µs mark. Carrier duty cycle is 33%.
 - The RMT buffer remains alive until transmission completes. No repeat frames
   are sent, and button holds do not repeatedly toggle heater power.
 - Screen rotation is the only setting saved to ESP32 Preferences/NVS.
+
+### Hardware checks for the interaction update
+
+The updated firmware compiles and host logic tests pass. These new interactions
+still require physical validation on the StickS3:
+
+1. On battery, wait 30 seconds without input. Verify shutdown and restart using
+   the separate power button; there should be no IR sent on restart.
+2. Send Power. Verify the Power-coloured animation and 850W selection afterwards.
+   Press A again after the animation; it should send only the 850W command.
+3. Repeat sending in portrait and landscape; verify the feedback fits the card.
+4. Press B during animation; selection should respond without sending another code.
+5. Hold A to blank the screen, wake with A/B before 30 seconds (no transmission),
+   then separately allow the blanked device to reach full idle shutdown.
 
 Developed collaboratively using **OpenChamber / OpenCode** with OpenAI's
 **GPT-6.1 Sol** (`openai/gpt-6.1-sol`), with hardware flashing and real-heater
