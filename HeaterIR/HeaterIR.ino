@@ -144,7 +144,7 @@ void sleepScreen() {
 
 void powerDown() {
     animationActive = false;
-    Serial.println("30 seconds idle: powering down. Use the power button to restart.");
+    Serial.println("5 seconds idle: powering down. Use the power button to restart.");
     M5.Display.setBrightness(0);
     M5.Power.setExtOutput(false); // Stop powering the IR rail as well.
     M5.Power.powerOff(); // StickS3 M5PM1 shutdown, not merely backlight blanking.
@@ -285,7 +285,7 @@ void printHelp() {
     Serial.println("Heater remote: NEC, address 0x00, GPIO46, 38kHz.");
     Serial.println("p=send Power, 1=send 850W, 2=send 1650W, 3=send 2500W");
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
-    Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 30 seconds idle.");
+    Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 5 seconds idle.");
     Serial.println("Sending keeps the current command selected; B selects the next command.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }

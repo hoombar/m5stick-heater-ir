@@ -4,11 +4,11 @@
 #include <cstdio>
 
 int main() {
-    assert(!heater::idleExpired(30999, 1000));
-    assert(heater::idleExpired(31000, 1000));
+    assert(!heater::idleExpired(5999, 1000));
+    assert(heater::idleExpired(6000, 1000));
     // Unsigned elapsed time remains correct across millis() wraparound.
-    assert(!heater::idleExpired(0x0000742Fu, 0xFFFFFF00u));
-    assert(heater::idleExpired(0x00007430u, 0xFFFFFF00u));
+    assert(!heater::idleExpired(0x00001287u, 0xFFFFFF00u));
+    assert(heater::idleExpired(0x00001288u, 0xFFFFFF00u));
     const uint32_t expected[] = {0xBA45FF00, 0xEA15FF00, 0xE718FF00, 0xAD52FF00};
     for (size_t i = 0; i < heater::commandCount; ++i) {
         assert(heater::rawNEC(0, heater::commands[i].code) == expected[i]);

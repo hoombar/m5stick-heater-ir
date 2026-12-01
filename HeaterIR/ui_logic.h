@@ -5,7 +5,7 @@
 namespace heater {
 
 inline bool idleExpired(uint32_t now, uint32_t lastActivity) {
-    return uint32_t(now - lastActivity) >= 30000;
+    return uint32_t(now - lastActivity) >= 5000;
 }
 
 } // namespace heater

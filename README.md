@@ -66,12 +66,12 @@ Nothing should be connected to the external power/bus pins for this USB test.
   below; blue `+` indicates charging. `--%` means unavailable. This is the
   device's estimate, not a precision fuel gauge. Refreshes every 10 seconds
   while awake and immediately on wake, without waking an idle screen.
-- **30 seconds idle:** power down the remote using the StickS3's M5PM1 power
+- **5 seconds idle:** power down the remote using the StickS3's M5PM1 power
   management through `M5.Power.powerOff()`, with the IR supply also disabled.
   Restart using the **separate power button**, not A/B. Starts on Power and
   remembers screen orientation. This replaces automatic backlight-only blanking.
 - If you manually blank the screen with hold-A, A/B still wake it without
-  transmitting until the 30-second idle shutdown occurs. Release, then press
+  transmitting until the 5-second idle shutdown occurs. Release, then press
   again to use the remote.
 - Holding a button does not repeatedly transmit. Both buttons together are ignored.
 - The separate power/reset button is not A or B: single-click resets the device,
@@ -159,13 +159,13 @@ These validate the encoded data/timings, not the physical transmitter or heater.
 The updated firmware compiles and host logic tests pass. These new interactions
 still require physical validation on the StickS3:
 
-1. On battery, wait 30 seconds without input. Verify shutdown and restart using
+1. On battery, wait 5 seconds without input. Verify shutdown and restart using
    the separate power button; there should be no IR sent on restart.
 2. Send Power. Verify the full-screen Power-coloured animation and that Power
    stays selected afterwards. Select 850W with B and send separately with A.
 3. Repeat sending in portrait and landscape; verify full-screen feedback fits.
 4. Press B during animation; selection should respond without sending another code.
-5. Hold A to blank the screen, wake with A/B before 30 seconds (no transmission),
+5. Hold A to blank the screen, wake with A/B before 5 seconds (no transmission),
    then separately allow the blanked device to reach full idle shutdown.
 
 Developed collaboratively using **OpenChamber / OpenCode** with OpenAI's
