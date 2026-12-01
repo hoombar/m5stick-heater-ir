@@ -17,7 +17,6 @@ constexpr uint8_t SOUND_VOLUME = 150; // User-preferred volume on the 0-255 scal
 
 Preferences preferences;
 uint8_t rotation = 3;
-bool screenOff = false;
 uint32_t lastActivity = 0;
 int batteryLevel = -1;
 bool batteryCharging = false;
@@ -145,18 +144,27 @@ void drawScreen() {
     }
     d.setTextColor(TFT_WHITE, BACKGROUND);
     if (portrait) {
-        d.drawString("A SEND / hold SLEEP", 6, 211);
-        d.drawString("B NEXT / hold ROTATE", 6, 225);
+        d.drawString("A SEND / hold NEXT", 6, 211);
+        d.drawString("B ROTATE 90", 6, 225);
     } else {
-        d.drawString("A SEND/hold SLEEP  B NEXT/hold ROTATE", 6, 124);
+        d.drawString("A SEND / hold NEXT   B ROTATE 90", 6, 124);
     }
 }
 
-void sleepScreen() {
+void selectNext() {
     stopFeedback();
-    screenOff = true;
-    M5.Display.setBrightness(0);
-    Serial.println("Display blanked; press A or B to wake without transmitting.");
+    selected = (selected + 1) % heater::commandCount;
+    lastActivity = millis();
+    drawScreen();
+}
+
+void rotateDisplay() {
+    stopFeedback();
+    rotation = (rotation + 1) % 4;
+    M5.Display.setRotation(rotation);
+    preferences.putUChar("rotation", rotation);
+    lastActivity = millis();
+    drawScreen();
 }
 
 void powerDown() {
@@ -174,7 +182,7 @@ void powerDown() {
 // bursts into sparks, and the sparks fall back before restoring the UI.
 // A full-screen canvas avoids flashing the cleared display between frames.
 void updateAnimation() {
-    if (!animationActive || screenOff) return;
+    if (!animationActive) return;
     const uint32_t now = millis();
     const uint32_t sinceStart = uint32_t(now - animationStarted);
     if (sinceStart < feedbackLeadInMs) return;
@@ -227,14 +235,6 @@ void updateAnimation() {
     snprintf(caption, sizeof(caption), "SENT %s", heater::commands[animationCommand].label);
     d.drawString(caption, center, height - 15);
     d.pushSprite(0, 0);
-}
-
-void wakeScreen() {
-    screenOff = false;
-    lastActivity = millis();
-    readBattery();
-    drawScreen();
-    M5.Display.setBrightness(SCREEN_BRIGHTNESS);
 }
 
 bool checkIR(esp_err_t error, const char* operation) {
@@ -323,8 +323,8 @@ void printHelp() {
     Serial.println("Heater remote: NEC, address 0x00, GPIO46, 38kHz.");
     Serial.println("p=send Power, 1=send 850W, 2=send 1650W, 3=send 2500W");
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
-    Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 5 seconds idle.");
-    Serial.println("Sending keeps the current command selected; B selects the next command.");
+    Serial.println("Tap A: send. Hold A: next setting. Tap B: rotate 90 degrees.");
+    Serial.println("Auto power-off: 5 seconds idle. Sending keeps the current command selected.");
     Serial.println("Send feedback: 1.2-second swoosh, volume 150/255; amplifier off when idle.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }
@@ -361,29 +361,16 @@ void loop() {
     M5.update();
     if (M5.BtnA.wasPressed() || M5.BtnB.wasPressed()) {
         lastActivity = millis();
-        if (screenOff) {
-            wakeScreen();
-            // Consume the entire wake gesture, including holds/releases.
-            suppressClicks = true;
-        }
     }
     if (M5.BtnA.isPressed() && M5.BtnB.isPressed()) suppressClicks = true;
     if (!suppressClicks) {
         // wasClicked fires on release, not continuously while held.
         if (M5.BtnA.wasHold()) {
-            sleepScreen();
-            suppressClicks = true;
-        } else if (M5.BtnB.wasHold()) {
-            stopFeedback();
-            rotation = (rotation + 1) % 4;
-            M5.Display.setRotation(rotation);
-            preferences.putUChar("rotation", rotation);
-            drawScreen();
+            selectNext();
+            // Exactly one advance per hold, and no send on release.
             suppressClicks = true;
         } else if (M5.BtnB.wasClicked()) {
-            stopFeedback();
-            selected = (selected + 1) % heater::commandCount;
-            drawScreen();
+            rotateDisplay();
         } else if (M5.BtnA.wasClicked()) {
             sendSelected();
         }
@@ -393,10 +380,9 @@ void loop() {
 
     if (Serial.available()) {
         const char key = Serial.read();
-        // Serial commands remain explicit actions, even when the screen is off.
+        // Serial commands remain explicit actions.
         if (key == 'p' || key == '1' || key == '2' || key == '3' ||
             key == 's' || key == 'n' || key == '?') {
-            if (screenOff) wakeScreen();
             lastActivity = millis();
         }
         bool send = false;
@@ -406,7 +392,7 @@ void loop() {
             case '2': selected = 2; send = true; break;
             case '3': selected = 3; send = true; break;
             case 's': send = true; break;
-            case 'n': stopFeedback(); selected = (selected + 1) % heater::commandCount; drawScreen(); break;
+            case 'n': selectNext(); break;
             case '?': printHelp(); break;
             default: break; // Ignore line endings and unknown characters.
         }
@@ -417,7 +403,7 @@ void loop() {
         heater::idleExpired(millis(), lastActivity)) {
         powerDown();
     }
-    if (!screenOff && uint32_t(millis() - lastBatteryRead) >= 10000) {
+    if (uint32_t(millis() - lastBatteryRead) >= 10000) {
         const int previousLevel = batteryLevel;
         const bool previousCharging = batteryCharging;
         readBattery();
