@@ -58,6 +58,11 @@ Nothing should be connected to the external power/bus pins for this USB test.
 - A 1.2-second full-screen arrow launch and falling-spark animation acknowledges each successful
   transmission, in the sent command's colour. It does not confirm reception.
   Animation is non-blocking; B can interrupt it to select another command.
+- A quiet **synthesized swoosh** plays through the built-in speaker for the same
+  1.2 seconds as the animation. No audio asset/download is required. Interrupting
+  feedback with B, holding A to blank, or powering down stops the sound too.
+  Audio failure does not prevent IR control. Adjust `SOUND_VOLUME` (0–255;
+  default 48) in the sketch if needed; keep it low when using battery power.
 - **Hold A for 0.8 seconds:** blank the screen without transmitting.
 - **Hold B for 0.8 seconds:** rotate 90 degrees through all four orientations.
   Portrait uses a two-by-two command grid; landscape uses a row. Remembers
@@ -145,9 +150,13 @@ These validate the encoded data/timings, not the physical transmitter or heater.
   ESP32 RMT transmission.
 - `HeaterIR/nec.h`: commands and platform-independent NEC encoding.
 - `HeaterIR/ui_logic.h`: wrap-safe idle timing rules.
+- `HeaterIR/send_sound.h`: portable 16kHz mono swoosh synthesis; a fixed 19,200
+  signed 16-bit sample buffer is generated once at boot and reused unchanged.
 - `tests/nec_test.cpp`: checks the four captured raw words and all 65,536
   combinations of standard NEC address/command bytes, plus
   idle-timeout boundary/wraparound checks.
+- Sound tests check duration/sample count, silent endpoints, amplitude limits
+  and non-silent content. Loudness and actual playback need a device test.
 - 1µs RMT resolution; 9000/4500µs header, 560µs marks, 560/1690µs spaces,
   LSB-first data and a final 560µs mark. Carrier duty cycle is 33%.
 - The RMT buffer remains alive until transmission completes. No repeat frames
@@ -167,6 +176,9 @@ still require physical validation on the StickS3:
 4. Press B during animation; selection should respond without sending another code.
 5. Hold A to blank the screen, wake with A/B before 5 seconds (no transmission),
    then separately allow the blanked device to reach full idle shutdown.
+6. Verify the swoosh matches the animation duration in all orientations, stops
+   when B interrupts, and is comfortable on battery power. A send should produce
+   one sound, with no repeated playback or sound on selection/startup.
 
 Developed collaboratively using **OpenChamber / OpenCode** with OpenAI's
 **GPT-6.1 Sol** (`openai/gpt-6.1-sol`), with hardware flashing and real-heater

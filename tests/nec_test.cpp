@@ -1,9 +1,20 @@
 #include "../HeaterIR/nec.h"
 #include "../HeaterIR/ui_logic.h"
+#include "../HeaterIR/send_sound.h"
 #include <cassert>
 #include <cstdio>
 
 int main() {
+    static_assert(heater::soundSampleCount == 19200, "Audio must last 1.2s at 16kHz");
+    int16_t audio[heater::soundSampleCount];
+    heater::makeSendSound(audio);
+    assert(audio[0] == 0 && audio[heater::soundSampleCount - 1] == 0);
+    bool hasSound = false;
+    for (size_t i = 0; i < heater::soundSampleCount; ++i) {
+        assert(audio[i] >= -12000 && audio[i] <= 12000);
+        if (audio[i] != 0) hasSound = true;
+    }
+    assert(hasSound);
     assert(!heater::idleExpired(5999, 1000));
     assert(heater::idleExpired(6000, 1000));
     // Unsigned elapsed time remains correct across millis() wraparound.
@@ -33,5 +44,5 @@ int main() {
             assert(pulses[33].mark == 560 && pulses[33].space == 560);
         }
     }
-    std::puts("PASS: idle logic, four captured codes and 65,536 NEC encoding cases");
+    std::puts("PASS: sound synthesis, idle logic, four captured codes and 65,536 NEC encoding cases");
 }

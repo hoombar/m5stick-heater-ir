@@ -5,13 +5,15 @@
 #include <driver/rmt_encoder.h>
 #include "nec.h"
 #include "ui_logic.h"
+#include "send_sound.h"
 
 // M5Stack StickS3 (K150), NOT StickC/Plus or AtomS3.
 constexpr gpio_num_t IR_PIN = GPIO_NUM_46;
 constexpr uint8_t NEC_ADDRESS = 0x00;
 constexpr uint32_t MIN_SEND_INTERVAL_MS = 500;
 constexpr uint8_t SCREEN_BRIGHTNESS = 100;
-constexpr uint32_t ANIMATION_MS = 1200;
+constexpr uint32_t ANIMATION_MS = heater::feedbackDurationMs;
+constexpr uint8_t SOUND_VOLUME = 48; // Quiet default on the 0-255 scale.
 
 Preferences preferences;
 uint8_t rotation = 3;
@@ -41,6 +43,13 @@ size_t animationCommand = 0;
 uint32_t animationStarted = 0;
 uint32_t animationFrame = 0;
 M5Canvas animationCanvas(&M5.Display);
+int16_t sendSound[heater::soundSampleCount];
+bool speakerReady = false;
+
+void stopFeedback() {
+    animationActive = false;
+    if (speakerReady) M5.Speaker.stop();
+}
 
 void readBattery() {
     batteryLevel = M5.Power.getBatteryLevel();
@@ -136,14 +145,15 @@ void drawScreen() {
 }
 
 void sleepScreen() {
-    animationActive = false;
+    stopFeedback();
     screenOff = true;
     M5.Display.setBrightness(0);
     Serial.println("Display blanked; press A or B to wake without transmitting.");
 }
 
 void powerDown() {
-    animationActive = false;
+    stopFeedback();
+    if (speakerReady) M5.Speaker.end();
     Serial.println("5 seconds idle: powering down. Use the power button to restart.");
     M5.Display.setBrightness(0);
     M5.Power.setExtOutput(false); // Stop powering the IR rail as well.
@@ -161,7 +171,7 @@ void updateAnimation() {
     const uint32_t now = millis();
     const uint32_t elapsed = uint32_t(now - animationStarted);
     if (elapsed >= ANIMATION_MS) {
-        animationActive = false;
+        stopFeedback();
         drawScreen();
         return;
     }
@@ -173,7 +183,7 @@ void updateAnimation() {
         animationCanvas.deleteSprite();
         animationCanvas.setColorDepth(16);
         if (!animationCanvas.createSprite(width, height)) {
-            animationActive = false;
+            stopFeedback();
             drawScreen();
             return; // Feedback allocation failure must not affect IR control.
         }
@@ -250,6 +260,7 @@ void sendSelected() {
         Serial.println("Ignored: wait at least 500ms between transmissions.");
         return;
     }
+    stopFeedback();
 
     heater::Pulse pulses[heater::pulseCount];
     heater::encodeNEC(NEC_ADDRESS, heater::commands[selected].code, pulses);
@@ -276,8 +287,12 @@ void sendSelected() {
                   heater::commands[selected].label);
     animationCommand = selected; // Sending never changes the selected command.
     animationActive = true;
-    animationStarted = lastSendTime;
-    animationFrame = lastSendTime - 25;
+    if (speakerReady && !M5.Speaker.playRaw(sendSound, heater::soundSampleCount,
+                                          heater::soundSampleRate, false, 1, 0, true)) {
+        Serial.println("Audio unavailable for this send; IR transmission completed.");
+    }
+    animationStarted = millis();
+    animationFrame = animationStarted - 25;
     updateAnimation();
 }
 
@@ -287,15 +302,20 @@ void printHelp() {
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
     Serial.println("Hold A: blank display. Hold B: rotate 90 degrees. Auto power-off: 5 seconds idle.");
     Serial.println("Sending keeps the current command selected; B selects the next command.");
+    Serial.println("Send feedback: quiet 1.2-second synthesized swoosh with animation.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
 }
 
 void setup() {
     auto config = M5.config();
-    config.internal_spk = false;
+    config.internal_spk = true;
     config.internal_mic = false;
     M5.begin(config);
     Serial.begin(115200);
+    heater::makeSendSound(sendSound);
+    speakerReady = M5.Speaker.begin();
+    M5.Speaker.setVolume(SOUND_VOLUME);
+    if (!speakerReady) Serial.println("Speaker unavailable; continuing silently.");
     preferences.begin("heater-ir", false);
     rotation = preferences.getUChar("rotation", 3);
     if (rotation > 3) rotation = 3;
@@ -332,14 +352,14 @@ void loop() {
             sleepScreen();
             suppressClicks = true;
         } else if (M5.BtnB.wasHold()) {
-            animationActive = false;
+            stopFeedback();
             rotation = (rotation + 1) % 4;
             M5.Display.setRotation(rotation);
             preferences.putUChar("rotation", rotation);
             drawScreen();
             suppressClicks = true;
         } else if (M5.BtnB.wasClicked()) {
-            animationActive = false;
+            stopFeedback();
             selected = (selected + 1) % heater::commandCount;
             drawScreen();
         } else if (M5.BtnA.wasClicked()) {
@@ -364,7 +384,7 @@ void loop() {
             case '2': selected = 2; send = true; break;
             case '3': selected = 3; send = true; break;
             case 's': send = true; break;
-            case 'n': animationActive = false; selected = (selected + 1) % heater::commandCount; drawScreen(); break;
+            case 'n': stopFeedback(); selected = (selected + 1) % heater::commandCount; drawScreen(); break;
             case '?': printHelp(); break;
             default: break; // Ignore line endings and unknown characters.
         }
