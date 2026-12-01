@@ -7,6 +7,30 @@ Restarting forgets selection and last transmission, but remembers orientation.
 
 Repository: https://github.com/hoombar/m5stick-heater-ir
 
+## Screen gallery
+
+Firmware-rendered screenshots and matching energy-pulse animations, exported
+from the StickS3 over USB using a separate visual-only capture build. These
+are silent visual demonstrations, not camera footage or confirmation of heater
+reception. The everyday remote on this branch also plays a synthesized swoosh.
+
+### Portrait
+
+Screenshots on the first row; matching animations underneath.
+
+| Power · blue | 850W · green | 1650W · amber | 2500W · orange |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/power-portrait.png" alt="Portrait Power screen, blue selection" width="135" height="240"> | <img src="docs/media/850w-portrait.png" alt="Portrait 850W screen, green selection" width="135" height="240"> | <img src="docs/media/1650w-portrait.png" alt="Portrait 1650W screen, amber selection" width="135" height="240"> | <img src="docs/media/2500w-portrait.png" alt="Portrait 2500W screen, orange selection" width="135" height="240"> |
+| <img src="docs/media/power-portrait.gif" alt="Blue Power energy pulse and springy UI return in portrait" width="135" height="240"> | <img src="docs/media/850w-portrait.gif" alt="Green 850W energy pulse and springy UI return in portrait" width="135" height="240"> | <img src="docs/media/1650w-portrait.gif" alt="Amber 1650W energy pulse and springy UI return in portrait" width="135" height="240"> | <img src="docs/media/2500w-portrait.gif" alt="Orange 2500W energy pulse and springy UI return in portrait" width="135" height="240"> |
+
+### Landscape
+
+| Power screen | Matching energy pulse |
+| :---: | :---: |
+| <img src="docs/media/power-landscape.png" alt="Landscape Power screen with blue selection and horizontal mode tabs" width="240" height="135"> | <img src="docs/media/power-landscape.gif" alt="Blue Power energy pulse and springy UI return in landscape" width="240" height="135"> |
+
+Click through to the [media files](docs/media) to view them at full size.
+
 ## Background
 
 Built to replace a corroded four-button patio-heater remote labelled Power,
