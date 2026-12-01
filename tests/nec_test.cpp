@@ -1,10 +1,25 @@
 #include "../HeaterIR/nec.h"
 #include "../HeaterIR/ui_logic.h"
 #include "../HeaterIR/send_sound.h"
+#include "../HeaterIR/feedback_visuals.h"
 #include <cassert>
 #include <cstdio>
 
 int main() {
+    const int heights[] = {135, 240};
+    for (int height : heights) {
+        assert(heater::springReturnOffset(0, height) == height);
+        assert(heater::springReturnOffset(1, height) == 0);
+        bool overshoots = false;
+        for (int frame = 0; frame <= 100; ++frame) {
+            const int offset = heater::springReturnOffset(frame / 100.0f, height);
+            assert(offset >= -height / 8 && offset <= height);
+            if (offset < 0) overshoots = true;
+        }
+        assert(overshoots);
+    }
+    assert(heater::fadeColor(0xFFFF, 0x0842, 0) == 0x0842);
+    assert(heater::fadeColor(0xFFFF, 0x0842, 1) == 0xFFFF);
     static_assert(heater::soundSampleCount == 19200, "Audio must last 1.2s at 16kHz");
     int16_t audio[heater::soundSampleCount];
     heater::makeSendSound(audio);
@@ -44,5 +59,5 @@ int main() {
             assert(pulses[33].mark == 560 && pulses[33].space == 560);
         }
     }
-    std::puts("PASS: sound synthesis, idle logic, four captured codes and 65,536 NEC encoding cases");
+    std::puts("PASS: animation math, sound synthesis, idle logic, four captured codes and 65,536 NEC encoding cases");
 }

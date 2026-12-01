@@ -6,6 +6,7 @@
 #include "nec.h"
 #include "ui_logic.h"
 #include "send_sound.h"
+#include "feedback_visuals.h"
 
 // M5Stack StickS3 (K150), NOT StickC/Plus or AtomS3.
 constexpr gpio_num_t IR_PIN = GPIO_NUM_46;
@@ -44,6 +45,8 @@ uint32_t animationFrame = 0;
 uint32_t feedbackLeadInMs = 0;
 bool speakerWarmed = false;
 M5Canvas animationCanvas(&M5.Display);
+M5Canvas returnCanvas(&M5.Display);
+bool returnSnapshotReady = false;
 int16_t sendSound[heater::soundSampleCount];
 // 100ms of actual zero-valued PCM clocks the codec while its output settles.
 const int16_t speakerSilence[heater::soundSampleRate / 10] = {};
@@ -65,8 +68,7 @@ void readBattery() {
     lastBatteryRead = millis();
 }
 
-void drawScreen() {
-    auto& d = M5.Display;
+void drawUI(lgfx::LGFXBase& d) {
     const int width = d.width();
     const bool portrait = width < d.height();
     d.fillScreen(BACKGROUND);
@@ -151,6 +153,10 @@ void drawScreen() {
     }
 }
 
+void drawScreen() {
+    drawUI(M5.Display);
+}
+
 void selectNext() {
     stopFeedback();
     selected = (selected + 1) % heater::commandCount;
@@ -178,8 +184,8 @@ void powerDown() {
     while (true) delay(1000);
 }
 
-// Non-blocking feedback: an arrow launches towards the display's top edge,
-// bursts into sparks, and the sparks fall back before restoring the UI.
+// Non-blocking feedback: charge, expanding energy rings and particle trails,
+// followed by a springy slide of the actual UI back into place.
 // A full-screen canvas avoids flashing the cleared display between frames.
 void updateAnimation() {
     if (!animationActive) return;
@@ -207,33 +213,81 @@ void updateAnimation() {
         }
     }
     auto& d = animationCanvas;
-    const int center = width / 2;
+    const int centerX = width / 2;
+    const int centerY = int(height * 0.43f);
     const uint16_t color = ACCENTS[animationCommand];
     d.fillScreen(BACKGROUND);
-    if (elapsed < 420) {
-        const float t = elapsed / 420.0f;
-        const int tip = int(height * 0.60f - (height * 0.60f + 40) * t * t);
-        d.fillTriangle(center, tip, center - 18, tip + 20, center + 18, tip + 20, color);
-        d.fillRect(center - 6, tip + 20, 12, 22, color);
-    } else {
-        const float t = (elapsed - 420) / 780.0f;
-        for (int i = 0; i < 18; ++i) {
-            const float angle = i * 6.2831853f / 18;
-            const int px = center + int(cosf(angle) * t * (width * 0.45f));
-            const int py = 24 + int(sinf(angle) * t * 32 + t * t * (height - 60));
-            const int radius = t < 0.65f ? 3 : 2;
-            if (px > 4 && px < width - 4 && py > 4 && py < height - 30) {
-                d.fillCircle(px, py, radius, i % 3 == 0 ? TFT_WHITE : color);
+
+    const float reach = sqrtf(float(width * width + height * height)) * 0.65f;
+    // Three staggered ripples, each with a dim outer halo and bright rim.
+    for (int ring = 0; ring < 3; ++ring) {
+        const float t = (float(elapsed) - 100 - ring * 115) / 650.0f;
+        if (t < 0 || t > 1) continue;
+        const float expansion = 1 - (1 - t) * (1 - t);
+        const int radius = 7 + int(expansion * reach);
+        const float glow = (1 - t) * 0.9f;
+        d.drawCircle(centerX, centerY, radius + 2, heater::fadeColor(color, BACKGROUND, glow * 0.15f));
+        d.drawCircle(centerX, centerY, radius + 1, heater::fadeColor(color, BACKGROUND, glow * 0.4f));
+        d.drawCircle(centerX, centerY, radius, heater::fadeColor(color, BACKGROUND, glow));
+    }
+
+    // Seeded geometry, not random per frame: sparks retain coherent trajectories.
+    for (int i = 0; i < 28; ++i) {
+        const float t = (float(elapsed) - 150 - (i % 5) * 18) / 730.0f;
+        if (t < 0 || t > 1) continue;
+        const float angle = i * 2.3999632f;
+        const float speed = 0.45f + (i % 7) * 0.075f;
+        const float distance = reach * speed * (1 - (1 - t) * (1 - t));
+        const float drift = t * t * height * 0.12f;
+        const int px = centerX + int(cosf(angle) * distance);
+        const int py = centerY + int(sinf(angle) * distance + drift);
+        const uint16_t spark = i % 4 == 0 ? TFT_WHITE : color;
+        for (int tail = 3; tail >= 1; --tail) {
+            const float trail = distance - tail * (2 + 5 * t);
+            if (trail > 0) {
+                d.fillCircle(centerX + int(cosf(angle) * trail),
+                             centerY + int(sinf(angle) * trail + drift), 1,
+                             heater::fadeColor(color, BACKGROUND, (1 - t) * (0.4f / tail)));
             }
         }
+        d.fillCircle(px, py, t < 0.5f ? 2 : 1, heater::fadeColor(spark, BACKGROUND, 1 - t));
     }
+
+    const float core = 1 - heater::unit(float(elapsed) / 550);
+    if (core > 0) {
+        const int radius = 5 + int(10 * sinf(heater::unit(float(elapsed) / 200) * 1.5707963f));
+        d.fillCircle(centerX, centerY, radius + 9, heater::fadeColor(color, BACKGROUND, core * 0.08f));
+        d.fillCircle(centerX, centerY, radius + 5, heater::fadeColor(color, BACKGROUND, core * 0.22f));
+        d.fillCircle(centerX, centerY, radius, heater::fadeColor(color, BACKGROUND, core));
+        d.fillCircle(centerX, centerY, radius / 3, heater::fadeColor(TFT_WHITE, BACKGROUND, core));
+    }
+
     d.setTextFont(1);
     d.setTextSize(2);
     d.setTextDatum(middle_center);
-    d.setTextColor(color, BACKGROUND);
+    d.setTextColor(heater::fadeColor(color, BACKGROUND, 1 - heater::unit((float(elapsed) - 650) / 230)), BACKGROUND);
     char caption[24];
     snprintf(caption, sizeof(caption), "SENT %s", heater::commands[animationCommand].label);
-    d.drawString(caption, center, height - 15);
+    d.drawString(caption, centerX, height - 15);
+
+    if (elapsed >= 850) {
+        if (!returnSnapshotReady) {
+            if (returnCanvas.width() != width || returnCanvas.height() != height) {
+                returnCanvas.deleteSprite();
+                returnCanvas.setColorDepth(16);
+                if (!returnCanvas.createSprite(width, height)) {
+                    stopFeedback();
+                    drawScreen();
+                    return;
+                }
+            }
+            drawUI(returnCanvas);
+            returnSnapshotReady = true;
+        }
+        const float t = (elapsed - 850) / float(ANIMATION_MS - 850);
+        const int offset = heater::springReturnOffset(t, height);
+        returnCanvas.pushSprite(&d, 0, offset);
+    }
     d.pushSprite(0, 0);
 }
 
@@ -296,6 +350,7 @@ void sendSelected() {
                   (unsigned long)heater::rawNEC(NEC_ADDRESS, heater::commands[selected].code),
                   heater::commands[selected].label);
     animationCommand = selected; // Sending never changes the selected command.
+    returnSnapshotReady = false;
     animationActive = true;
     drawScreen(); // Keep a complete UI visible during the silent warm-up.
     speakerReady = M5.Speaker.begin();

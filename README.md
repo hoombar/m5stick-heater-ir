@@ -60,8 +60,10 @@ Nothing should be connected to the external power/bus pins for this USB test.
   Remembers your choice across resets. Holding B has no action.
 - Sending **keeps the current command selected**, including Power. Hold A to
   choose a heat setting after switching the heater on.
-- A 1.2-second full-screen arrow launch and falling-spark animation acknowledges each successful
-  transmission, in the sent command's colour. It does not confirm reception.
+- A 1.2-second full-screen energy pulse acknowledges each successful transmission:
+  a glowing core, three expanding rings and colour-matched particle trails,
+  followed by the actual UI sliding back with a slight spring overshoot. It
+  uses the sent command's colour and does not confirm reception.
   Animation is non-blocking; hold A to interrupt and select another command,
   or tap B to interrupt and rotate.
 - A **synthesized swoosh** plays through the built-in speaker for the same
@@ -160,11 +162,16 @@ These validate the encoded data/timings, not the physical transmitter or heater.
 - `HeaterIR/ui_logic.h`: wrap-safe idle timing rules.
 - `HeaterIR/send_sound.h`: portable 16kHz mono swoosh synthesis; a fixed 19,200
   signed 16-bit sample buffer is generated once at boot and reused unchanged.
+- `HeaterIR/feedback_visuals.h`: portable RGB565 fading and spring-return easing.
+  Animation uses two reusable full-screen 16-bit canvases (about 130KB total),
+  drawing the real UI into a snapshot for its return, in either orientation.
 - `tests/nec_test.cpp`: checks the four captured raw words and all 65,536
   combinations of standard NEC address/command bytes, plus
   idle-timeout boundary/wraparound checks.
 - Sound tests check duration/sample count, silent endpoints, amplitude limits
   and non-silent content. Loudness and actual playback need a device test.
+- Animation tests check fade endpoints and spring bounds, overshoot and exact
+  final placement for both screen heights. Smoothness needs a hardware test.
 - 1µs RMT resolution; 9000/4500µs header, 560µs marks, 560/1690µs spaces,
   LSB-first data and a final 560µs mark. Carrier duty cycle is 33%.
 - The RMT buffer remains alive until transmission completes. No repeat frames
