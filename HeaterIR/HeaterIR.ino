@@ -42,8 +42,12 @@ bool animationActive = false;
 size_t animationCommand = 0;
 uint32_t animationStarted = 0;
 uint32_t animationFrame = 0;
+uint32_t feedbackLeadInMs = 0;
+bool speakerWarmed = false;
 M5Canvas animationCanvas(&M5.Display);
 int16_t sendSound[heater::soundSampleCount];
+// 100ms of actual zero-valued PCM clocks the codec while its output settles.
+const int16_t speakerSilence[heater::soundSampleRate / 10] = {};
 bool speakerReady = false;
 
 void stopFeedback() {
@@ -172,7 +176,10 @@ void powerDown() {
 void updateAnimation() {
     if (!animationActive || screenOff) return;
     const uint32_t now = millis();
-    const uint32_t elapsed = uint32_t(now - animationStarted);
+    const uint32_t sinceStart = uint32_t(now - animationStarted);
+    if (sinceStart < feedbackLeadInMs) return;
+    if (speakerReady) speakerWarmed = true;
+    const uint32_t elapsed = sinceStart - feedbackLeadInMs;
     if (elapsed >= ANIMATION_MS) {
         stopFeedback();
         drawScreen();
@@ -290,13 +297,22 @@ void sendSelected() {
                   heater::commands[selected].label);
     animationCommand = selected; // Sending never changes the selected command.
     animationActive = true;
+    drawScreen(); // Keep a complete UI visible during the silent warm-up.
     speakerReady = M5.Speaker.begin();
     M5.Speaker.setVolume(SOUND_VOLUME);
-    if (!speakerReady || !M5.Speaker.playRaw(sendSound, heater::soundSampleCount,
-                                            heater::soundSampleRate, false, 1, 0, true)) {
+    const uint32_t silentRepeats = speakerWarmed ? 1 : 7;
+    feedbackLeadInMs = silentRepeats * 100;
+    // Queue the swoosh behind silence on the SAME channel, preserving its full
+    // waveform while the first cold codec/amp start settles. No blocking delay.
+    if (!speakerReady ||
+        !M5.Speaker.playRaw(speakerSilence, heater::soundSampleRate / 10,
+                           heater::soundSampleRate, false, silentRepeats, 0, true) ||
+        !M5.Speaker.playRaw(sendSound, heater::soundSampleCount,
+                           heater::soundSampleRate, false, 1, 0, false)) {
         Serial.println("Audio unavailable for this send; IR transmission completed.");
         M5.Speaker.end();
         speakerReady = false;
+        feedbackLeadInMs = 0; // Silent fallback: animate immediately.
     }
     animationStarted = millis();
     animationFrame = animationStarted - 25;

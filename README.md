@@ -67,6 +67,10 @@ Nothing should be connected to the external power/bus pins for this USB test.
   with `M5.Speaker.end()`, rather than leaving the amplifier on with no samples.
   This is intended to reduce idle hum and power use; some early StickS3 units
   have documented background noise that may persist independently of playback.
+  A silent PCM lead-in gives the codec time to settle before the swoosh and
+  animation begin: 700ms on the first send after boot, 100ms on later sends.
+  IR is transmitted before this warm-up; buttons remain responsive. This is
+  intended to fix the first swoosh losing its opening, pending hardware testing.
 - **Hold A for 0.8 seconds:** blank the screen without transmitting.
 - **Hold B for 0.8 seconds:** rotate 90 degrees through all four orientations.
   Portrait uses a two-by-two command grid; landscape uses a row. Remembers
