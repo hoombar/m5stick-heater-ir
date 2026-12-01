@@ -146,10 +146,10 @@ void drawUI(lgfx::LGFXBase& d) {
     }
     d.setTextColor(TFT_WHITE, BACKGROUND);
     if (portrait) {
-        d.drawString("A SEND / hold NEXT", 6, 211);
+        d.drawString("A NEXT / hold SEND", 6, 211);
         d.drawString("B ROTATE 90", 6, 225);
     } else {
-        d.drawString("A SEND / hold NEXT   B ROTATE 90", 6, 124);
+        d.drawString("A NEXT / hold SEND   B ROTATE 90", 6, 124);
     }
 }
 
@@ -378,7 +378,7 @@ void printHelp() {
     Serial.println("Heater remote: NEC, address 0x00, GPIO46, 38kHz.");
     Serial.println("p=send Power, 1=send 850W, 2=send 1650W, 3=send 2500W");
     Serial.println("n=select next (no transmission), s=send selected, ?=help");
-    Serial.println("Tap A: send. Hold A: next setting. Tap B: rotate 90 degrees.");
+    Serial.println("Tap A: next setting. Hold A: send once. Tap B: rotate 90 degrees.");
     Serial.println("Auto power-off: 5 seconds idle. Sending keeps the current command selected.");
     Serial.println("Send feedback: 1.2-second swoosh, volume 150/255; amplifier off when idle.");
     Serial.println("Friend's captured codes, confirmed working by the user.");
@@ -421,13 +421,13 @@ void loop() {
     if (!suppressClicks) {
         // wasClicked fires on release, not continuously while held.
         if (M5.BtnA.wasHold()) {
-            selectNext();
-            // Exactly one advance per hold, and no send on release.
+            sendSelected();
+            // Exactly one send per hold, and no selection change on release.
             suppressClicks = true;
         } else if (M5.BtnB.wasClicked()) {
             rotateDisplay();
         } else if (M5.BtnA.wasClicked()) {
-            sendSelected();
+            selectNext();
         }
     } else if (M5.BtnA.isReleased() && M5.BtnB.isReleased()) {
         suppressClicks = false;

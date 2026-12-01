@@ -51,24 +51,24 @@ Nothing should be connected to the external power/bus pins for this USB test.
 
 ## Controls
 
-- **A (front button):** send the selected command once, on a short click/release.
-- **Hold A for 0.8 seconds:** select the next command, without transmitting.
-  Advances once per hold: Power → 850W → 1650W → 2500W → Power. Release before
-  holding again. Release after a hold never also sends the command.
+- **Tap A (front button):** select the next command, without transmitting:
+  Power → 850W → 1650W → 2500W → Power.
+- **Hold A for 0.8 seconds:** send the selected command exactly once. Continuing
+  to hold does not repeat it; releasing does not also change the selection.
 - **Tap B (side programmable button):** rotate 90 degrees through all four
   orientations. Portrait uses a two-by-two command grid; landscape uses a row.
   Remembers your choice across resets. Holding B has no action.
-- Sending **keeps the current command selected**, including Power. Hold A to
+- Sending **keeps the current command selected**, including Power. Tap A to
   choose a heat setting after switching the heater on.
 - A 1.2-second full-screen energy pulse acknowledges each successful transmission:
   a glowing core, three expanding rings and colour-matched particle trails,
   followed by the actual UI sliding back with a slight spring overshoot. It
   uses the sent command's colour and does not confirm reception.
-  Animation is non-blocking; hold A to interrupt and select another command,
+  Animation is non-blocking; tap A to interrupt and select another command,
   or tap B to interrupt and rotate.
 - A **synthesized swoosh** plays through the built-in speaker for the same
   1.2 seconds as the animation. No audio asset/download is required. Interrupting
-  feedback with B, holding A to select, or powering down stops the sound too.
+  feedback with B, tapping A to select, or powering down stops the sound too.
   Audio failure does not prevent IR control. Adjust `SOUND_VOLUME` (0–255;
   default 150) in the sketch if needed; avoid excessive volume when using battery power.
   The speaker/amplifier is enabled only for feedback and disabled afterwards
@@ -101,7 +101,7 @@ Nothing should be connected to the external power/bus pins for this USB test.
 
 Point the IR end towards the heater from a short distance, safely outside its
 hot zone. Start with Power, observe the response and wait for the animation,
-then hold A to select 850W, release, and tap A to send it, without moving fingers
+then tap A to select 850W and hold A to send it, without moving fingers
 to another button.
 Try the higher settings individually only if appropriate; test Power again to
 check whether it toggles off. Do not assume Power is a dedicated off command.
@@ -186,12 +186,13 @@ still require physical validation on the StickS3:
 1. On battery, wait 5 seconds without input. Verify shutdown and restart using
    the separate power button; there should be no IR sent on restart.
 2. Send Power. Verify the full-screen Power-coloured animation and that Power
-    stays selected afterwards. Hold A to select 850W, release, and tap A to send.
+    stays selected afterwards. Tap A to select 850W, then hold A to send.
 3. Repeat sending in portrait and landscape; verify full-screen feedback fits.
-4. Tap B during animation; rotate once without sending. Hold A during animation;
-   select the next command once, stop audio, and do not send on release.
-5. Cycle all four selections using repeated A holds. Verify wrapping back to
-   Power, no automatic sends, and no repeated advances from a single long hold.
+4. Tap B during animation; rotate once without sending. Tap A during animation;
+   select the next command once and stop audio, without sending.
+5. Cycle all four selections using A taps. Verify wrapping back to Power with
+   no sends. Hold A: verify exactly one send, no repeats while held and no
+   selection change on release. Restart and verify the first hold sends Power.
 6. Verify the swoosh matches the animation duration in all orientations, stops
    when B interrupts, and is comfortable on battery power. A send should produce
    one sound, with no repeated playback or sound on selection/startup.
